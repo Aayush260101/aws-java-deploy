@@ -1,0 +1,43 @@
+name: Build and Deploy Java App
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-deploy:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Set up Java
+        uses: actions/setup-java@v3
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Build with Maven
+        run: mvn clean package
+
+      - name: Copy JAR to App Server
+        env:
+          PRIVATE_KEY: ${{ secrets.APP_SERVER_KEY }}
+          HOST: ${{ secrets.APP_SERVER_HOST }}
+          USER: ${{ secrets.APP_SERVER_USER }}
+        run: |
+          echo "$PRIVATE_KEY" > key.pem
+          chmod 600 key.pem
+          scp -i key.pem -o StrictHostKeyChecking=no target/*.jar $USER@$HOST:/home/ubuntu/app.jar
+
+      - name: Run App on App Server
+        env:
+          PRIVATE_KEY: ${{ secrets.APP_SERVER_KEY }}
+          HOST: ${{ secrets.APP_SERVER_HOST }}
+          USER: ${{ secrets.APP_SERVER_USER }}
+        run: |
+          echo "$PRIVATE_KEY" > key.pem
+          chmod 600 key.pem
+          ssh -i key.pem -o StrictHostKeyChecking=no $USER@$HOST "nohup java -jar /home/ubuntu/app.jar > app.log 2>&1 &"
